@@ -16,6 +16,14 @@ test('missing public definition falls back to chars; never count catalog descrip
   assert.equal(called, false);
 });
 
+test('dated catalog measurement takes precedence over public API and character heuristic', async () => {
+  let called = false;
+  const result = await estimateTool({ name: 'task', label: 'task', group: 'agents', description: 'local', approxChars: 19730, approxTokens: 6359 },
+    [{ name: 'task', description: 'real', inputSchema: { type: 'object' } }], async () => { called = true; return 17; });
+  assert.deepEqual(result, { tokens: 6359, source: 'user estimate · 2026-10-29', approximate: true });
+  assert.equal(called, false);
+});
+
 test('unknown definition and no character count shows no estimate', async () => {
   assert.equal(await estimateTool({ name: 'x', label: 'x', group: 'other', description: 'local' }, [], async () => 1), undefined);
 });

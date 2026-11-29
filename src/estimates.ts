@@ -9,6 +9,7 @@ export function publicDefinition(tool: PublicTool): string | undefined {
 }
 
 export async function estimateTool(tool: Tool, publicTools: readonly PublicTool[], countTokens: (text: string) => Thenable<number> | Promise<number>): Promise<Estimate | undefined> {
+  if (tool.approxTokens !== undefined) return { tokens: tool.approxTokens, source: 'user estimate · 2026-10-29', approximate: true };
   const matched = publicTools.find(item => item.name === tool.name);
   const definition = matched && publicDefinition(matched);
   if (definition) {

@@ -36,6 +36,22 @@ test('editor explains new-chat boundary and offers a new chat action', () => {
   assert.match(html, /Applied · new chats only/);
 });
 
+test('Reset selects Full as a draft without applying until Apply is pressed', () => {
+  const html = renderEditor({ tools: [catalog.find(tool => tool.name === 'task')!], excluded: ['task', 'write_bash'], estimates: {}, allowlist: false });
+  assert.match(html, /id="reset"[^>]*>Reset to Full<\/button>/);
+  assert.match(html, /let resetToFull=false/);
+  assert.match(html, /type:'apply',changes:changes\(\),resetToFull:resetToFull/);
+  assert.match(html, /type:'save',changes:changes\(\),resetToFull:resetToFull/);
+  assert.match(html, /resetToFull=true/);
+  assert.match(html, /inputs\.forEach\(input=>input\.checked=true\)/);
+});
+
+test('measured token values are displayed rounded rather than as exact costs', () => {
+  const html = renderEditor({ tools: [catalog.find(tool => tool.name === 'task')!], excluded: [], estimates: { task: { tokens: 6359, source: 'user estimate · 2026-10-29', approximate: true } }, allowlist: false });
+  assert.match(html, /~6,360 tokens/);
+  assert.doesNotMatch(html, /~6,359 tokens/);
+});
+
 test('editor marks character estimates as approximate and unknowns unavailable', () => {
   const html = renderEditor({ tools: [catalog.find(tool => tool.name === 'task')!, catalog.find(tool => tool.name === 'view')!], excluded: [], estimates: { task: { tokens: 4933, source: 'known character count ÷ 4', approximate: true } }, allowlist: true });
   assert.match(html, /~4,933 tokens/);

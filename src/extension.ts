@@ -120,7 +120,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (!allowed.has(name) || typeof value !== 'boolean') return;
         changes[name] = value;
       }
-      const excluded = draftExcluded(snapshot().excluded, changes);
+      const excluded = message.resetToFull === true ? draftExcluded([], changes) : draftExcluded(snapshot().excluded, changes);
       if (message.type === 'save') { await save(excluded); return; }
       const essential = catalog.filter(tool => tool.essential && changes[tool.name] === false).map(tool => tool.name);
       if (essential.length) {
