@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "publisher": "dekimiq",
   "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/dekimiq/ctt.git" },
   "engines": {
     "vscode": "^1.148.0"
   },

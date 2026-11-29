@@ -102,23 +102,16 @@ export function activate(context: vscode.ExtensionContext): void {
     pick.canSelectMany = true;
     pick.title = 'Checked = enabled. Applies to new Copilot sessions.';
     pick.selectedItems = items.filter(item => item.tool && !disabled.has(item.tool.name));
-    let previous = new Set(pick.selectedItems.map(item => item.tool!.name));
-    let prompted = false;
-    pick.onDidChangeSelection(selection => {
-      const next = new Set(selection.filter(item => item.tool).map(item => item.tool!.name));
-      if (!prompted && previous.has('task') && !next.has('task')) {
-        prompted = true;
-        void vscode.window.showInformationMessage('Also disable read_agent, write_agent and list_agents?', 'Disable companions').then(answer => {
-          if (answer === 'Disable companions') pick.selectedItems = pick.selectedItems.filter(item => !['read_agent', 'write_agent', 'list_agents'].includes(item.tool?.name ?? ''));
-        });
-      }
-      previous = next;
-    });
     pick.onDidAccept(() => {
       const enabled = new Set(pick.selectedItems.filter(item => item.tool).map(item => item.tool!.name));
-      const result = manualExcluded(excluded, [...enabled]);
       pick.hide();
-      void apply(result);
+      void (async () => {
+        if (!enabled.has('task') && !disabled.has('task') && ['read_agent', 'write_agent', 'list_agents'].some(name => enabled.has(name))) {
+          const answer = await vscode.window.showInformationMessage('Also disable read_agent, write_agent and list_agents?', 'Disable companions', 'Keep enabled');
+          if (answer === 'Disable companions') for (const name of ['read_agent', 'write_agent', 'list_agents']) enabled.delete(name);
+        }
+        await apply(manualExcluded(excluded, [...enabled]));
+      })();
     });
     pick.onDidHide(() => pick.dispose());
     pick.show();
