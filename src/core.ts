@@ -29,10 +29,11 @@ export function mergePreset(current: readonly string[], preset: readonly string[
 export function activePreset(excluded: readonly string[], presets: readonly Preset[]): string | undefined {
   if (excluded.length === 0) return 'Full';
   const knownExcluded = new Set(excluded.filter(name => known.has(name)));
-  return presets.filter(p => p.name !== 'Full').find(p => {
+  const matches = presets.filter(p => p.name !== 'Full').filter(p => {
     const target = new Set(p.excluded.filter(name => known.has(name)));
-    return target.size === knownExcluded.size && [...target].every(name => knownExcluded.has(name));
-  })?.name;
+    return target.size === knownExcluded.size && [...target].every(name => knownExcluded.has(name)) && p.excluded.every(name => known.has(name) || excluded.includes(name));
+  });
+  return matches.sort((a, b) => b.excluded.length - a.excluded.length)[0]?.name;
 }
 
 export function sortTools(tools: readonly Tool[], sortBy: 'group' | 'tokens' | 'name'): Tool[] {
