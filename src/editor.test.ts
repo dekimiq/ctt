@@ -11,6 +11,13 @@ test('editor escapes untrusted tool names and labels and renders enabled switche
   assert.match(html, /&lt;unsafe&gt;/);
 });
 
+test('editor actions use clear labels without trailing ellipses', () => {
+  const html = renderEditor({ tools: [], excluded: [], estimates: {}, allowlist: false });
+  assert.match(html, />Save as preset<\/button>/);
+  assert.match(html, />Delete preset<\/button>/);
+  assert.doesNotMatch(html, /(?:Save as preset|Delete preset)…/);
+});
+
 test('editor marks character estimates as approximate and unknowns unavailable', () => {
   const html = renderEditor({ tools: [catalog.find(tool => tool.name === 'task')!, catalog.find(tool => tool.name === 'view')!], excluded: [], estimates: { task: { tokens: 4933, source: 'known character count ÷ 4', approximate: true } }, allowlist: true });
   assert.match(html, /~4,933 tokens/);
