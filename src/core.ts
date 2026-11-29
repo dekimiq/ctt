@@ -43,6 +43,11 @@ export function sortTools(tools: readonly Tool[], sortBy: 'group' | 'tokens' | '
       : groups.indexOf(a.group) - groups.indexOf(b.group) || (b.approxTokens ?? -1) - (a.approxTokens ?? -1) || a.name.localeCompare(b.name));
 }
 
+export function manualExcluded(current: readonly string[], enabled: readonly string[]): string[] {
+  const selected = new Set(enabled);
+  return orderedExcluded(toolsWithUnknown(current).filter(tool => !selected.has(tool.name)).map(tool => tool.name));
+}
+
 export function toolsWithUnknown(excluded: readonly string[]): Tool[] {
   return [...catalog, ...excluded.filter(name => !known.has(name)).map(name => ({ name, label: name, group: 'other' as const, description: 'Tool not in the built-in catalog.' }))];
 }

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { catalog, groupLabels, groups, type Tool } from './catalog';
 import { readSetting, writeSetting, key } from './config';
-import { activePreset, mergePreset, names, orderedExcluded, sortTools, toolsWithUnknown, type Preset } from './core';
+import { activePreset, manualExcluded, mergePreset, sortTools, toolsWithUnknown, type Preset } from './core';
 import { builtins, resolvePresets, statusText } from './presets';
 
 type PickerItem = vscode.QuickPickItem & ({ actionKind: 'preset'; preset: Preset } | { actionKind: 'action'; action: 'customize' | 'save' | 'delete' } | { actionKind: 'separator' });
@@ -116,7 +116,7 @@ export function activate(context: vscode.ExtensionContext): void {
     });
     pick.onDidAccept(() => {
       const enabled = new Set(pick.selectedItems.filter(item => item.tool).map(item => item.tool!.name));
-      const result = orderedExcluded(all.filter(tool => !enabled.has(tool.name)).map(tool => tool.name));
+      const result = manualExcluded(excluded, [...enabled]);
       pick.hide();
       void apply(result);
     });

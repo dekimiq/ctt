@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog } from './catalog';
-import { readOverrides, withExcluded, mergePreset, activePreset, sortTools } from './core';
+import { readOverrides, withExcluded, mergePreset, activePreset, sortTools, manualExcluded } from './core';
 
 test('missing or malformed overrides read as empty without discarding adjacent values', () => {
   assert.deepEqual(readOverrides(undefined).excluded, []);
@@ -31,6 +31,10 @@ test('preset recognition ignores ordering but never labels unknown-only state Fu
   assert.equal(activePreset(['read_agent', 'extra', 'task'], presets), 'Lean');
   assert.equal(activePreset(['extra'], presets), undefined);
   assert.equal(activePreset([], presets), 'Full');
+});
+
+test('manual checkboxes can re-enable an unknown tool without losing other unknowns', () => {
+  assert.deepEqual(manualExcluded(['task', 'future_a', 'future_b'], [...catalog.map(tool => tool.name), 'future_b']), ['future_a']);
 });
 
 test('sort supports groups, token estimates and names with unknown estimates last', () => {
