@@ -4,8 +4,12 @@
   "description": "Switch Copilot Agent Host built-in tools with presets",
   "version": "0.1.0",
   "publisher": "dekimiq",
+  "icon": "images/icon.png",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/dekimiq/ctt.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dekimiq/ctt.git"
+  },
   "engines": {
     "vscode": "^1.148.0"
   },
@@ -80,7 +84,7 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/vscode": "^1.146.0",
-    "@vscode/vsce": "^3.7.1",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "^0.27.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"

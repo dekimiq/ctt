@@ -1,6 +1,9 @@
 src/**
 node_modules/**
 .superpowers/**
-*.map
+.github/**
+.gitignore
+tsconfig.json
+dist/*.map
 assets/**
 docs/**
