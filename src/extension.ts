@@ -5,10 +5,12 @@ import { readSetting, writeSetting, key } from './config';
 import { activePreset, draftExcluded, mergePreset, sortTools, toolsWithUnknown, type Preset } from './core';
 import { renderEditor } from './editor';
 import { estimateTool, type Estimate } from './estimates';
+import { openNewChat } from './newChat';
 import { builtins, resolvePresets, statusText } from './presets';
 
 type PickerItem = vscode.QuickPickItem & ({ actionKind: 'preset'; preset: Preset } | { actionKind: 'action'; action: 'customize' } | { actionKind: 'separator' });
 const stateKey = 'savedPresets';
+const newChatReminderKey = 'newChatReminderShown';
 
 export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel('Copilot Tool Toggle');
@@ -27,11 +29,16 @@ export function activate(context: vscode.ExtensionContext): void {
     log.appendLine(`Failed: ${cause instanceof Error ? cause.message : String(cause)}`);
     void vscode.window.showErrorMessage('Copilot Tool Toggle: unable to update tools. See output for details.');
   };
+  const remindOnce = async () => {
+    if (context.globalState.get<boolean>(newChatReminderKey, false)) return;
+    await context.globalState.update(newChatReminderKey, true);
+    void vscode.window.showInformationMessage('Tool changes affect only chats created afterward, even if an older chat is empty. Press + (New Chat) to use them.', 'Got it', "Don't show again");
+  };
   const refresh = () => {
     try {
       const { excluded, hasAllowlist } = snapshot();
       bar.text = statusText(excluded, presets(), hasAllowlist);
-      bar.tooltip = `${hasAllowlist ? 'Warning: availableTools is set; exclusions may not take effect.\n' : ''}Disabled: ${excluded.join(', ') || 'none'}`;
+      bar.tooltip = `${hasAllowlist ? 'Warning: availableTools is set; exclusions may not take effect.\n' : ''}Disabled: ${excluded.join(', ') || 'none'}\nApplies to new chats only; existing chats keep their original tools.`;
       preferences().get<boolean>('showStatusBar', true) ? bar.show() : bar.hide();
       log.appendLine(`Read ${excluded.length} excluded tool names${hasAllowlist ? '; availableTools present' : ''}.`);
     } catch (cause) { error(cause); }
@@ -41,13 +48,16 @@ export function activate(context: vscode.ExtensionContext): void {
       await writeSetting(config(), excluded);
       log.appendLine(`Wrote ${excluded.length} excluded tool names to global configuration.`);
       refresh();
+      await remindOnce();
       return true;
     } catch (cause) { error(cause); return false; }
   };
   const applyPreset = async (name: string) => {
     const preset = presets().find(item => item.name === name);
     if (!preset) { void vscode.window.showWarningMessage(`Unknown Copilot Tool Toggle preset: ${name}`); return; }
-    await apply(mergePreset(snapshot().excluded, preset.excluded, preset.name === 'Full'));
+    if (await apply(mergePreset(snapshot().excluded, preset.excluded, preset.name === 'Full'))) {
+      vscode.window.setStatusBarMessage(`CTT: ${name} applied · new chats only`, 5000);
+    }
   };
   const openSettings = () => vscode.commands.executeCommand('workbench.action.openSettingsJson');
   const save = async (excluded: string[]) => {
@@ -97,7 +107,11 @@ export function activate(context: vscode.ExtensionContext): void {
     editor = vscode.window.createWebviewPanel('copilotToolToggle.editor', 'Copilot Tool Toggle', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
     editor.onDidDispose(() => { editor = undefined; });
     editor.webview.onDidReceiveMessage(async message => {
-      if (message?.type !== 'apply' && message?.type !== 'save' && message?.type !== 'delete') return;
+      if (message?.type !== 'apply' && message?.type !== 'save' && message?.type !== 'delete' && message?.type !== 'newChat') return;
+      if (message.type === 'newChat') {
+        if (!(await openNewChat(vscode.commands))) void vscode.window.showWarningMessage('Unable to open a new chat automatically. Press + (New Chat) in the Chat view.');
+        return;
+      }
       if (message.type === 'delete') { await remove(); return; }
       if (!message.changes || typeof message.changes !== 'object' || Array.isArray(message.changes)) return;
       const allowed = new Set(toolsWithUnknown(snapshot().excluded).map(tool => tool.name));
@@ -117,7 +131,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const answer = await vscode.window.showInformationMessage('Also disable read_agent, write_agent and list_agents?', 'Disable companions', 'Keep enabled');
         if (answer === 'Disable companions') excluded.push('read_agent', 'write_agent', 'list_agents');
       }
-      if (await apply(excluded)) repaint();
+      if (await apply(excluded)) await editor?.webview.postMessage({ type: 'applied' });
     });
     repaint();
     await loadEstimates();

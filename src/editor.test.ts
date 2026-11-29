@@ -28,6 +28,14 @@ test('tools absent from measured runtime are visible but cannot be toggled', () 
   for (const name of ['bash', 'create']) assert.match(html, new RegExp(`data-name="${name}"`));
 });
 
+test('editor explains new-chat boundary and offers a new chat action', () => {
+  const html = renderEditor({ tools: [], excluded: [], estimates: {}, allowlist: false });
+  assert.match(html, /Changes apply to new chats only\./);
+  assert.match(html, /id="new-chat"[^>]*>New chat<\/button>/);
+  assert.match(html, /type:'newChat'/);
+  assert.match(html, /Applied · new chats only/);
+});
+
 test('editor marks character estimates as approximate and unknowns unavailable', () => {
   const html = renderEditor({ tools: [catalog.find(tool => tool.name === 'task')!, catalog.find(tool => tool.name === 'view')!], excluded: [], estimates: { task: { tokens: 4933, source: 'known character count ÷ 4', approximate: true } }, allowlist: true });
   assert.match(html, /~4,933 tokens/);
