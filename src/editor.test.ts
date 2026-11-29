@@ -18,6 +18,16 @@ test('editor actions use clear labels without trailing ellipses', () => {
   assert.doesNotMatch(html, /(?:Save as preset|Delete preset)…/);
 });
 
+test('tools absent from measured runtime are visible but cannot be toggled', () => {
+  const tools = ['write_bash', 'apply_patch', 'bash', 'create'].map(name => catalog.find(tool => tool.name === name)!);
+  const html = renderEditor({ tools, excluded: ['write_bash'], estimates: {}, allowlist: false });
+  for (const name of ['write_bash', 'apply_patch']) {
+    assert.match(html, new RegExp(`class="tool[^\"]*unavailable[^\"]*"[^>]*>[\\s\\S]*?<strong>[^<]*${name}[^<]*<\\/strong>[\\s\\S]*?Not offered in this configuration`));
+    assert.doesNotMatch(html, new RegExp(`data-name="${name}"`));
+  }
+  for (const name of ['bash', 'create']) assert.match(html, new RegExp(`data-name="${name}"`));
+});
+
 test('editor marks character estimates as approximate and unknowns unavailable', () => {
   const html = renderEditor({ tools: [catalog.find(tool => tool.name === 'task')!, catalog.find(tool => tool.name === 'view')!], excluded: [], estimates: { task: { tokens: 4933, source: 'known character count ÷ 4', approximate: true } }, allowlist: true });
   assert.match(html, /~4,933 tokens/);
