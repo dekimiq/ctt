@@ -1,11 +1,15 @@
-# Copilot Tool Toggle
+<p align="center">
+  <img src="images/icon.png" alt="CTT logo" width="128" />
+</p>
 
-**Control which built-in tools Copilot Agent Host can use—without editing `settings.json` by hand.** Switch between presets from the VS Code status bar, or choose individual tools in a theme-aware editor.
+<h1 align="center">Copilot Tool Toggle</h1>
 
-Built-in Copilot tools currently appear as **Always Available** in **Chat: Open Customizations → Tools → Copilot**. CTT provides a way to manage their exclusions while [native controls are being requested](https://github.com/microsoft/vscode/issues/333134).
+**Control your AI agent's context.** Choose which built-in tools Copilot Agent Host can use, without editing `settings.json` by hand. Switch between presets from the VS Code status bar, or toggle individual tools in a theme-aware editor.
+
+Built-in Copilot tools currently appear as **Always Available** in **Chat: Open Customizations → Tools → Copilot**. CTT lets you manage their exclusions while [native controls are being requested](https://github.com/microsoft/vscode/issues/333134).
 
 <p align="center">
-  <img src="docs/images/status-bar.png" alt="Status bar" width="800">
+  <img src="assets/status-bar.png" alt="Status bar" width="800">
 </p>
 
 ## Features
@@ -16,7 +20,7 @@ Built-in Copilot tools currently appear as **Always Available** in **Chat: Open 
 - **Careful configuration updates:** Preserve other model settings and unrelated fields in `modelCapabilityOverrides`.
 
 <p align="center">
-  <img src="docs/images/settings-page.png" alt="Settings page" width="800">
+  <img src="assets/settings-page.png" alt="Settings page" width="800">
 </p>
 
 ## Install
