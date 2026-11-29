@@ -1,0 +1,87 @@
+{
+  "name": "copilot-tool-toggle",
+  "displayName": "Copilot Tool Toggle",
+  "description": "Switch Copilot Agent Host built-in tools with presets",
+  "version": "0.1.0",
+  "publisher": "dekimiq",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.148.0"
+  },
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "test": "node --import tsx --test src/*.test.ts",
+    "check": "tsc --noEmit",
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outdir=dist --sourcemap",
+    "package": "npm run check && npm run build && vsce package"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "copilotToolToggle.pickPreset",
+        "title": "Copilot Tool Toggle: Pick Preset"
+      },
+      {
+        "command": "copilotToolToggle.customize",
+        "title": "Copilot Tool Toggle: Customize Tools"
+      },
+      {
+        "command": "copilotToolToggle.applyPreset",
+        "title": "Copilot Tool Toggle: Apply Preset"
+      },
+      {
+        "command": "copilotToolToggle.addCustomTool",
+        "title": "Copilot Tool Toggle: Add Custom Tool"
+      },
+      {
+        "command": "copilotToolToggle.openSettingsJson",
+        "title": "Copilot Tool Toggle: Open User Settings JSON"
+      }
+    ],
+    "configuration": {
+      "title": "Copilot Tool Toggle",
+      "properties": {
+        "copilotToolToggle.sortBy": {
+          "type": "string",
+          "enum": [
+            "group",
+            "tokens",
+            "name"
+          ],
+          "default": "group",
+          "description": "Sort tools in the customization picker."
+        },
+        "copilotToolToggle.presets": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Named presets mapping to excluded tool names."
+        },
+        "copilotToolToggle.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the current Copilot tool preset in the status bar."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/vscode": "^1.146.0",
+    "@vscode/vsce": "^3.7.1",
+    "esbuild": "^0.27.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
