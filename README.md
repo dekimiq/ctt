@@ -1,38 +1,63 @@
 # Copilot Tool Toggle
 
-Локальное расширение для VS Code 1.148.0+: управление встроенными инструментами Copilot Agent Host из статус-бара без ручного комментирования строк в `settings.json`.
+**Control which built-in tools Copilot Agent Host can use—without editing `settings.json` by hand.** Switch between presets from the VS Code status bar, or choose individual tools in a theme-aware editor.
 
-## Зачем это нужно
+Built-in Copilot tools currently appear as **Always Available** in **Chat: Open Customizations → Tools → Copilot**. CTT provides a way to manage their exclusions while [native controls are being requested](https://github.com/microsoft/vscode/issues/333134).
 
-В **Chat: Open Customizations → Tools → Copilot** встроенные инструменты харнесса отображаются как **Always Available** и не переключаются обычными тумблерами (см. [запрос к VS Code](https://github.com/microsoft/vscode/issues/333134)). Некоторые определения инструментов занимают значительную часть контекста модели даже тогда, когда инструменты не нужны. Это расширение управляет пользовательским списком `excludedTools`; оно не гарантирует конкретной экономии токенов или доступности инструментов, которые сам VS Code исключает по умолчанию.
+<p align="center">
+  <img src="docs/images/status-bar.png" alt="Status bar" width="800">
+</p>
 
-## Использование
+## Features
 
-1. Собрать: `npm ci && npm test && npm run package`.
-2. Установить локальный `copilot-tool-toggle-0.1.0.vsix`: **Extensions: Install from VSIX…**, затем перезапустить окно VS Code.
-3. Справа в статус-баре нажать **$(tools) Full**. Выбрать **Lean** (исключает `task`, `read_agent`, `write_agent`, `list_agents` и три canvas-инструмента), **Full** (очищает пользовательский список исключений), сохранённый режим либо **Customize presets…**. `ask_user` и `session_store_sql` остаются включены в Lean.
-4. Customize presets открывает отдельную вкладку со слайдерами: **On = инструмент включён**. Переключения образуют черновик; **Apply** записывает их в user settings, **New chat** создаёт чат с новым набором инструментов, **Reset to Full** включает все инструменты в черновике (в том числе ранее исключённые неизвестные имена), но не записывает настройки до **Apply**, **Save as preset…** сохраняет черновик под именем, например `withoutSubagents`, **не применяя его**. **Delete preset…** удаляет только сохранённые через UI режимы. При отключении важных инструментов перед применением будет подтверждение. Неизвестные имена из текущих исключений отображаются в **Other (not in catalog)** и могут быть включены обратно.
-5. Команду `copilotToolToggle.applyPreset` с аргументом-именем можно назначить на горячую клавишу.
+- **Quick presets:** Lean disables subagent and canvas tools; Full clears all user-defined tool exclusions.
+- **Custom presets:** Choose tools with switches, save a named preset, and select it later from the status bar.
+- **Tool editor:** See grouped tools, descriptions, and approximate token counts. Essential tools require confirmation before being disabled.
+- **Careful configuration updates:** Preserve other model settings and unrelated fields in `modelCapabilityOverrides`.
 
-Команды палитры: **Copilot Tool Toggle: Pick Preset**, **Customize Tools**, **Apply Preset**, **Add Custom Tool** (ввести точное имя инструмента для отключения), **Open User Settings JSON**. Настройки `copilotToolToggle.sortBy` (`group`, `tokens`, `name`), `copilotToolToggle.showStatusBar` и `copilotToolToggle.presets` (объект вида `{ "withoutCanvas": ["open_canvas"] }`). Оценки токенов из пользовательского замера **29 октября 2026** хранятся в `src/catalog.ts` для 21 инструмента и имеют приоритет над другими методами; в панели они округляются до десятков и помечаются как примерные. Для `task` замер составляет ~6360 токенов, `session_store_sql` ~1670 и `ask_user` ~1270 (ранее показывались грубые оценки по символам). Для инструмента без замера, если его определение доступно в `vscode.lm.tools`, используется `countTokens()` первой доступной модели для текста имени, описания и JSON-схемы; иначе при наличии `approxChars` берётся грубое `ceil(chars/4)`. Если данных нет, выводится **Estimate unavailable**. Источник каждого значения указан в панели и в Output → Copilot Tool Toggle. Запрос модели для этого не отправляется. Оценка не равна гарантированной экономии или полной стоимости запроса: модель и определения инструментов могут измениться.
+<p align="center">
+  <img src="docs/images/settings-page.png" alt="Settings page" width="800">
+</p>
 
-## Конфигурация и ограничения
+## Install
 
-Изменяется только `chat.agentHost.copilot.modelCapabilityOverrides["*"].excludedTools` в **Global/User** settings активного профиля. Другие поля внутри `"*"` (включая `availableTools`) и настройки отдельных моделей сохраняются. Lean и пользовательские режимы сохраняют уже исключённые неизвестные каталогу имена, а Full удаляет **все** исключения. Сохранённый пользовательский режим содержит свой список неизвестных имён и дополнительно сохраняет текущие неизвестные при применении. Поэтому название режима на статус-баре сопоставляется по известной части списка; Full показывается только для пустого списка. Режимы из UI хранятся в `globalState` расширения; при совпадении имён они перекрывают режимы из `copilotToolToggle.presets`; имена Lean и Full зарезервированы.
+CTT is **not published to the Marketplace yet**. It requires VS Code **1.148.0 or later**. Build a local VSIX:
 
-При непустом `availableTools` показывается `$(warning)` — фактический приоритет allowlist/denylist внутри Agent Host ещё требует проверки. **Исключения применяются при создании нового чата**: уже созданный чат, даже пустой, сохраняет прежний набор инструментов; перезапуск VS Code не нужен. После выбора пресета на пять секунд появляется тихая подсказка в статус-баре, после Apply панель показывает «Applied · new chats only» и кнопку **New chat**. Один раз после первого успешного изменения появляется поясняющее уведомление; в дальнейшем оно не повторяется. Tooltip статус-бара напоминает правило постоянно. Кнопка New chat использует `workbench.action.chat.newChat`, проверенную в VS Code 1.148.0, но не гарантированную как стабильный публичный API: если команда отсутствует, нажмите `+` в Chat вручную. Расширение не определяет, какой набор инструментов у уже открытого чата. Расширенный каталог в [src/catalog.ts](src/catalog.ts) содержит инструменты shell, files, search, agents, questions, skills, web, MCP, history и canvas. Часть имён и aliases (например, `bash`/`powershell`, `grep`/`rg`) — кандидаты по другому окружению и пока не подтверждены для Agent Host; aliases не отключаются автоматически. Перед отключением файловых или shell-инструментов проверяйте имя в своих Agent Debug Logs. Количество токенов из других версий Copilot CLI сознательно не перенесено как подтверждённое значение.
+```bash
+npm ci
+npm test
+npm run package
+```
 
-Расширение работает как UI extension. Согласно [документации VS Code по областям настроек](https://code.visualstudio.com/api/references/contribution-points), application-scoped settings наследуются удалённым окном из локальных user settings и не переопределяются remote settings. Реальная проверка Remote SSH/WSL пока не выполнена. Расширение не отправляет данные в сеть и не собирает телеметрию; сборка/npm требует доступа к реестру пакетов.
+In VS Code, run **Extensions: Install from VSIX…**, choose `copilot-tool-toggle-0.1.0.vsix`, and reload the window.
 
-## Verified / Not verified
+## Use
 
-- **Verified (автоматически):** `npm test` проверяет слияние, упорядочивание, сохранение других полей/моделей, неизвестные инструменты, распознавание режимов и чтение только Global; `npm run check`, `npm run build` и `npm run package` проверяют типы, сборку и создание VSIX.
-- **Verified (изолированный VS Code):** VSIX установлен в отдельный временный профиль через CLI; расширение активировалось по `onStartupFinished` без ошибок в extension-host log. Одноразовое probe-расширение в отдельном тестовом user-data-dir подтвердило запись в Global и сохранение `availableTools`/другой модели. Это проверка VS Code API, не UI самого CTT.
-- **Verified пользователем:** QuickPick отображал Lean/Full; Lean записал семь имён, оставив `availableTools` и запись `gpt`. Сравнение списков в новых чатах: Full — 58 инструментов; Lean — 51; исключение `task`, `list_agents`, `read_agent`, `write_agent`, `ask_user` — 53. Чат, созданный на Lean, после переключения на Full остался на 51; новый чат после переключения — 58. Даже пустой чат, созданный до переключения, сохранял старые инструменты. Перезапуск VS Code не потребовался. Вывод проверен на этой версии VS Code и модели, не гарантирован для других окружений.
-- **Verified пользователем (список):** 21 из 23 имён каталога исчезали при исключении. Подтверждены `bash`, `list_bash`, `read_bash`, `stop_bash`, `view`, `create`, `edit`, `web_fetch`, `read_resource`, `session_store_sql`, `glob`, `grep`, `task`, `read_agent`, `write_agent`, `list_agents`, `ask_user`, `skill`, `list_canvas_capabilities`, `open_canvas`, `invoke_canvas_action`. `write_bash` и `apply_patch` не предлагались в Full и теперь отображаются приглушённо без переключателей — это относится только к измеренной конфигурации; их старые исключения в `excludedTools` не удаляются. На другой модели эти инструменты могут быть доступны. Остальные 37 инструментов (в том числе браузер, сессии, артефакты, поиск) каталогом не охвачены; MCP context7 появлялся не во всех замерах.
-- **Not verified (новый UX):** кнопку New chat, одноразовое уведомление, статус после Apply и недоступность команды на других версиях VS Code нужно проверить в реальном UI.
-- **Not verified (Copilot):** точная стоимость определений инструментов в токенах по Agent Debug Logs и приоритет непустого `availableTools`. Датированные приблизительные замеры пользователя используются для отображения, но не подтверждают фактическую стоимость текущего запроса.
-- **Verified (settings.json в тестовом профиле):** `WorkspaceConfiguration.update` сохранил комментарий `// KEEP OUTSIDE` и другое верхнеуровневое поле, но удалил `// KEEP INSIDE` внутри перезаписанного объекта; `availableTools` и поле другой модели остались. Тест выполнен в одноразовом user-data-dir, реальные пользовательские настройки не менялись. Комментарии внутри настройки сохраняйте вне неё.
-- **Not verified (Remote):** запись и чтение application-scoped настройки в окне SSH/WSL.
+1. Click **Copilot Tool Toggle** on the right side of the status bar. Choose **Lean**, **Full**, a saved preset, or **Customize presets**.
+2. In the editor, **On means enabled**. Switches modify a draft; **Apply** writes it to your user settings. **Save as preset** stores the draft without applying it. **Reset to Full** turns everything on in the draft; click **Apply** to save the change.
+3. Start a chat with **New chat** or `+` in Chat. **Changes affect only chats created afterward.** Even an empty chat created before the switch keeps its original tools; restarting VS Code is unnecessary.
 
-Документация: [VS Code API: inspect/update и QuickPick](https://code.visualstudio.com/api/references/vscode-api), [профили VS Code](https://code.visualstudio.com/docs/configure/profiles), [пример excludedTools при запуске/возобновлении Agent Host](https://github.com/microsoft/vscode/pull/340662). Последний PR описывает другую настройку и не доказывает поведение уже открытой сессии для `modelCapabilityOverrides`.
+Lean excludes `task`, `read_agent`, `write_agent`, `list_agents`, `list_canvas_capabilities`, `open_canvas`, and `invoke_canvas_action`. It leaves `ask_user` and `session_store_sql` enabled. Full removes every entry from `excludedTools`.
+
+
+### Commands and settings
+
+Find commands under **Copilot Tool Toggle:** in the Command Palette: pick or apply a preset, open the editor, add a tool by name, or open user settings JSON. For a keybinding, call `copilotToolToggle.applyPreset` with the preset name as its argument.
+
+| Setting | Purpose |
+| --- | --- |
+| `copilotToolToggle.sortBy` | Tool order: `group` (default), `tokens`, or `name`. |
+| `copilotToolToggle.presets` | Define named presets in settings, e.g. `{ "withoutCanvas": ["open_canvas"] }`. |
+| `copilotToolToggle.showStatusBar` | Show or hide the status-bar item (default: `true`). |
+
+Presets saved from the editor take precedence over settings-defined presets of the same name. Lean and Full are reserved names.
+
+## How it works and limitations
+
+CTT updates only `chat.agentHost.copilot.modelCapabilityOverrides["*"].excludedTools` in the **user settings of the active VS Code profile**. Lean and custom presets preserve exclusions for names outside the catalog; Full and Reset to Full clear them. Other models and fields, including `availableTools`, are left intact. If `availableTools` is set, CTT displays a warning; its precedence over exclusions in Agent Host has not been verified.
+
+The editor shows **approximate**, dated tool-definition token counts from a user measurement on **October 29, 2026** (for example, `task` ≈ 6,360 tokens). Where no measurement exists, it tries VS Code's public tool metadata and model tokenizer, then a character-count estimate if available. Counts vary by model and runtime; they are **not a promise of tokens saved per request**. Sources are shown in the editor and the **Copilot Tool Toggle** output channel.
+
+The catalog is intentionally limited: it does not enumerate every browser, session, MCP, or extension-provided tool. In the tested configuration, `write_bash` and `apply_patch` were not offered, so they appear without switches; another model might offer them. Aliases such as `powershell` and `rg` are not disabled automatically. Disabling essential tools can make the agent unable to read files or execute commands.
+
+Updating this setting can remove comments **inside** its JSON object; comments elsewhere in `settings.json` were preserved in testing. CTT runs as a UI extension. Remote SSH/WSL behavior has not been tested. It does not send telemetry or make network requests.
