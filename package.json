@@ -2,7 +2,7 @@
   "name": "copilot-tool-toggle",
   "displayName": "Copilot Tool Toggle",
   "description": "Switch Copilot Agent Host built-in tools with presets",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "dekimiq",
   "icon": "images/icon.png",
   "license": "MIT",

@@ -25,34 +25,7 @@ Built-in Copilot tools currently appear as **Always Available** in **Chat: Open 
 
 ## Install
 
-CTT requires VS Code **1.148.0 or later**. **The Marketplace listing is not live yet.** Once the first release is published, search for **Copilot Tool Toggle** (`dekimiq.copilot-tool-toggle`) in VS Code Extensions, or install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=dekimiq.copilot-tool-toggle).
-
-To try it before publication, build a local VSIX:
-
-```bash
-npm ci
-npm test
-npm run package
-```
-
-In VS Code, run **Extensions: Install from VSIX…**, choose `copilot-tool-toggle-0.1.0.vsix` (or the filename for the current version), and reload the window.
-
-## Publishing a release
-
-One-time setup (repository owner):
-
-1. Create a [VS Code Marketplace publisher](https://marketplace.visualstudio.com/manage) with ID **`dekimiq`**, matching `package.json`'s `publisher`. If that ID is unavailable, choose a new ID **before the first publication** and update `package.json`, the Marketplace link above, and the Trusted Publishing policy accordingly. The extension ID is `dekimiq.copilot-tool-toggle` as long as those fields stay unchanged.
-2. In GitHub repository settings, create an environment named **`marketplace`**. Set deployment branches and tags to **Selected branches and tags** and allow only `v*` tags; optionally enable required reviewers for manual approval. Restrict who can create/update `v*` tags with a [tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets). Environment restrictions alone do not control who can push tags.
-3. In the publisher's **Trusted Publishing** settings, create a policy for GitHub owner `dekimiq`, repository `ctt`, workflow **`release.yml`**, environment **`marketplace`**. No Personal Access Token or GitHub secret is needed. See the [official publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
-
-For each release, update the version in `package.json` and `package-lock.json` (for example with `npm version patch --no-git-tag-version`), commit and push the change to `main`, then tag the commit with the exact version:
-
-```bash
-git tag v0.1.0 # replace with the version in package.json
-git push origin v0.1.0
-```
-
-The [release workflow](.github/workflows/release.yml) accepts only `vMAJOR.MINOR.PATCH` tags matching `package.json` and pointing to a commit on `main`. It runs tests, builds the VSIX, lists its packaged files, publishes that VSIX to Marketplace via OIDC, then creates a GitHub Release with the same VSIX. Check `vsce ls` output before tagging if you add new files; do not include secrets in the package. If publication succeeds but GitHub Release creation fails, rerun **only the failed job** in GitHub Actions; rerunning the publish job for an already published version will fail.
+Install [Copilot Tool Toggle from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=dekimiq.copilot-tool-toggle), or search for **Copilot Tool Toggle** in the Extensions view. Requires **VS Code 1.148+**.
 
 ## Use
 
