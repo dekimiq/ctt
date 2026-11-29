@@ -2,3 +2,5 @@ src/**
 node_modules/**
 .superpowers/**
 *.map
+assets/**
+docs/**
