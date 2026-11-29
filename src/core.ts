@@ -44,6 +44,12 @@ export function sortTools(tools: readonly Tool[], sortBy: 'group' | 'tokens' | '
       : groups.indexOf(a.group) - groups.indexOf(b.group) || (b.approxTokens ?? -1) - (a.approxTokens ?? -1) || a.name.localeCompare(b.name));
 }
 
+export function draftExcluded(current: readonly string[], enabledChanges: Readonly<Record<string, boolean>>): string[] {
+  const disabled = new Set(current);
+  for (const [name, enabled] of Object.entries(enabledChanges)) enabled ? disabled.delete(name) : disabled.add(name);
+  return orderedExcluded([...disabled]);
+}
+
 export function manualExcluded(current: readonly string[], enabled: readonly string[]): string[] {
   const selected = new Set(enabled);
   return orderedExcluded(toolsWithUnknown(current).filter(tool => !selected.has(tool.name)).map(tool => tool.name));

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog } from './catalog';
-import { readOverrides, withExcluded, mergePreset, activePreset, sortTools, manualExcluded } from './core';
+import { readOverrides, withExcluded, mergePreset, activePreset, sortTools, manualExcluded, draftExcluded } from './core';
 
 test('missing or malformed overrides read as empty without discarding adjacent values', () => {
   assert.deepEqual(readOverrides(undefined).excluded, []);
@@ -37,8 +37,12 @@ test('manual checkboxes can re-enable an unknown tool without losing other unkno
   assert.deepEqual(manualExcluded(['task', 'future_a', 'future_b'], [...catalog.map(tool => tool.name), 'future_b']), ['future_a']);
 });
 
+test('draft applies enabled toggles without losing unknown exclusions', () => {
+  assert.deepEqual(draftExcluded(['task', 'future'], { task: true, bash: false }), ['bash', 'future']);
+});
+
 test('sort supports groups, token estimates and names with unknown estimates last', () => {
-  const tools = [catalog.find(x => x.name === 'open_canvas')!, catalog.find(x => x.name === 'ask_user')!, catalog.find(x => x.name === 'task')!];
+  const tools = [catalog.find(x => x.name === 'open_canvas')!, { ...catalog.find(x => x.name === 'ask_user')!, approxTokens: 1500 }, { ...catalog.find(x => x.name === 'task')!, approxTokens: 4900 }];
   assert.deepEqual(sortTools(tools, 'group').map(x => x.name), ['task', 'ask_user', 'open_canvas']);
   assert.deepEqual(sortTools(tools, 'tokens').map(x => x.name), ['task', 'ask_user', 'open_canvas']);
   assert.deepEqual(sortTools(tools, 'name').map(x => x.name), ['ask_user', 'open_canvas', 'task']);

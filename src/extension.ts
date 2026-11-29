@@ -1,10 +1,13 @@
 import * as vscode from 'vscode';
-import { catalog, groupLabels, groups, type Tool } from './catalog';
+import { randomBytes } from 'node:crypto';
+import { catalog } from './catalog';
 import { readSetting, writeSetting, key } from './config';
-import { activePreset, manualExcluded, mergePreset, sortTools, toolsWithUnknown, type Preset } from './core';
+import { activePreset, draftExcluded, mergePreset, sortTools, toolsWithUnknown, type Preset } from './core';
+import { renderEditor } from './editor';
+import { estimateTool, type Estimate } from './estimates';
 import { builtins, resolvePresets, statusText } from './presets';
 
-type PickerItem = vscode.QuickPickItem & ({ actionKind: 'preset'; preset: Preset } | { actionKind: 'action'; action: 'customize' | 'save' | 'delete' } | { actionKind: 'separator' });
+type PickerItem = vscode.QuickPickItem & ({ actionKind: 'preset'; preset: Preset } | { actionKind: 'action'; action: 'customize' } | { actionKind: 'separator' });
 const stateKey = 'savedPresets';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -16,6 +19,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const preferences = () => vscode.workspace.getConfiguration('copilotToolToggle');
   const saved = () => context.globalState.get<Preset[]>(stateKey, []);
   const presets = () => resolvePresets(preferences().get('presets'), saved());
+  let editor: vscode.WebviewPanel | undefined;
+  let estimateCache: Record<string, Estimate> = {};
+  let estimatePending: Promise<void> | undefined;
   const snapshot = () => readSetting(config());
   const error = (cause: unknown) => {
     log.appendLine(`Failed: ${cause instanceof Error ? cause.message : String(cause)}`);
@@ -25,8 +31,7 @@ export function activate(context: vscode.ExtensionContext): void {
     try {
       const { excluded, hasAllowlist } = snapshot();
       bar.text = statusText(excluded, presets(), hasAllowlist);
-      const estimated = catalog.filter(tool => excluded.includes(tool.name) && tool.approxTokens).reduce((total, tool) => total + (tool.approxTokens ?? 0), 0);
-      bar.tooltip = `${hasAllowlist ? 'Warning: availableTools is set; excludedTools may not take effect.\n' : ''}Disabled: ${excluded.join(', ') || 'none'}${estimated ? `\nEstimated tool-definition tokens: ~${estimated} (partial)` : ''}`;
+      bar.tooltip = `${hasAllowlist ? 'Warning: availableTools is set; exclusions may not take effect.\n' : ''}Disabled: ${excluded.join(', ') || 'none'}`;
       preferences().get<boolean>('showStatusBar', true) ? bar.show() : bar.hide();
       log.appendLine(`Read ${excluded.length} excluded tool names${hasAllowlist ? '; availableTools present' : ''}.`);
     } catch (cause) { error(cause); }
@@ -36,9 +41,8 @@ export function activate(context: vscode.ExtensionContext): void {
       await writeSetting(config(), excluded);
       log.appendLine(`Wrote ${excluded.length} excluded tool names to global configuration.`);
       refresh();
-      const answer = await vscode.window.showInformationMessage(`Disabled tools updated (${excluded.length} off). Start a new Copilot session for it to take effect.`, 'Open settings.json');
-      if (answer) await vscode.commands.executeCommand('copilotToolToggle.openSettingsJson');
-    } catch (cause) { error(cause); }
+      return true;
+    } catch (cause) { error(cause); return false; }
   };
   const applyPreset = async (name: string) => {
     const preset = presets().find(item => item.name === name);
@@ -46,7 +50,7 @@ export function activate(context: vscode.ExtensionContext): void {
     await apply(mergePreset(snapshot().excluded, preset.excluded, preset.name === 'Full'));
   };
   const openSettings = () => vscode.commands.executeCommand('workbench.action.openSettingsJson');
-  const save = async () => {
+  const save = async (excluded: string[]) => {
     const name = await vscode.window.showInputBox({ prompt: 'Name this tool preset', validateInput: value => !value.trim() ? 'Enter a name' : ['Lean', 'Full'].includes(value.trim()) ? 'Built-in preset name is reserved' : undefined });
     if (name === undefined) return;
     const trimmed = name.trim();
@@ -55,66 +59,80 @@ export function activate(context: vscode.ExtensionContext): void {
       const confirmation = await vscode.window.showWarningMessage(`Replace preset ${trimmed}?`, { modal: true }, 'Replace');
       if (confirmation !== 'Replace') return;
     }
-    const updated = [...saved().filter(preset => preset.name !== trimmed), { name: trimmed, excluded: snapshot().excluded }];
-    await context.globalState.update(stateKey, updated);
+    await context.globalState.update(stateKey, [...saved().filter(preset => preset.name !== trimmed), { name: trimmed, excluded }]);
     refresh();
   };
   const remove = async () => {
     const current = saved();
-    const choice = await vscode.window.showQuickPick(current.map(preset => preset.name), { placeHolder: 'Delete a saved preset (settings-defined presets are read-only here)' });
+    const choice = await vscode.window.showQuickPick(current.map(preset => preset.name), { placeHolder: 'Delete a saved preset' });
     if (!choice) return;
     const confirmation = await vscode.window.showWarningMessage(`Delete preset ${choice}?`, { modal: true }, 'Delete');
     if (confirmation !== 'Delete') return;
     await context.globalState.update(stateKey, current.filter(preset => preset.name !== choice));
     refresh();
   };
+  const computeEstimates = async () => {
+    let model: vscode.LanguageModelChat | undefined;
+    try { model = (await vscode.lm.selectChatModels())[0]; }
+    catch (cause) { log.appendLine(`Model tokenization unavailable; using character fallback: ${cause instanceof Error ? cause.message : String(cause)}`); }
+    const publicTools = vscode.lm.tools;
+    log.appendLine(`Estimating tool text with ${model ? 'a VS Code language model' : 'character fallback'}; ${publicTools.length} publicly registered tools visible.`);
+    const results = await Promise.all(catalog.map(async tool => [tool.name, await estimateTool(tool, publicTools, text => model ? model.countTokens(text) : Promise.reject(new Error('No model')))] as const));
+    estimateCache = Object.fromEntries(results.filter((entry): entry is readonly [string, Estimate] => entry[1] !== undefined));
+    for (const tool of catalog) log.appendLine(`Estimate ${tool.name}: ${estimateCache[tool.name] ? `~${estimateCache[tool.name].tokens} tokens (${estimateCache[tool.name].source})` : 'unavailable'}`);
+  };
+  const loadEstimates = () => estimatePending ??= computeEstimates().catch(cause => {
+    log.appendLine(`Token estimates unavailable: ${cause instanceof Error ? cause.message : String(cause)}`);
+    estimatePending = undefined;
+  });
+  const repaint = () => {
+    if (!editor) return;
+    const { excluded, hasAllowlist } = snapshot();
+    const sortBy = preferences().get<'group' | 'tokens' | 'name'>('sortBy', 'group');
+    const tools = sortTools(toolsWithUnknown(excluded).map(tool => ({ ...tool, approxTokens: estimateCache[tool.name]?.tokens })), sortBy);
+    editor.webview.html = renderEditor({ tools, excluded, estimates: estimateCache, allowlist: hasAllowlist }, randomBytes(16).toString('hex'));
+  };
+  const customize = async () => {
+    if (editor) { editor.reveal(); return; }
+    editor = vscode.window.createWebviewPanel('copilotToolToggle.editor', 'Copilot Tool Toggle', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+    editor.onDidDispose(() => { editor = undefined; });
+    editor.webview.onDidReceiveMessage(async message => {
+      if (message?.type !== 'apply' && message?.type !== 'save' && message?.type !== 'delete') return;
+      if (message.type === 'delete') { await remove(); return; }
+      if (!message.changes || typeof message.changes !== 'object' || Array.isArray(message.changes)) return;
+      const allowed = new Set(toolsWithUnknown(snapshot().excluded).map(tool => tool.name));
+      const changes: Record<string, boolean> = {};
+      for (const [name, value] of Object.entries(message.changes)) {
+        if (!allowed.has(name) || typeof value !== 'boolean') return;
+        changes[name] = value;
+      }
+      const excluded = draftExcluded(snapshot().excluded, changes);
+      if (message.type === 'save') { await save(excluded); return; }
+      const essential = catalog.filter(tool => tool.essential && changes[tool.name] === false).map(tool => tool.name);
+      if (essential.length) {
+        const answer = await vscode.window.showWarningMessage(`Disabling ${essential.join(', ')} may prevent the agent from reading or editing code. Continue?`, { modal: true }, 'Disable anyway');
+        if (answer !== 'Disable anyway') return;
+      }
+      if (changes.task === false && ['read_agent', 'write_agent', 'list_agents'].some(name => !excluded.includes(name))) {
+        const answer = await vscode.window.showInformationMessage('Also disable read_agent, write_agent and list_agents?', 'Disable companions', 'Keep enabled');
+        if (answer === 'Disable companions') excluded.push('read_agent', 'write_agent', 'list_agents');
+      }
+      if (await apply(excluded)) repaint();
+    });
+    repaint();
+    await loadEstimates();
+    repaint();
+  };
   const pickPreset = async () => {
     const { excluded } = snapshot();
     const current = activePreset(excluded, presets());
     const choices: PickerItem[] = presets().map(preset => ({ actionKind: 'preset', preset, label: `${current === preset.name ? '$(check) ' : ''}${preset.name}`, description: `${preset.excluded.length} off`, detail: preset.excluded.join(', ') || 'All user-configurable tools enabled' }));
     choices.push({ actionKind: 'separator', label: 'Actions', kind: vscode.QuickPickItemKind.Separator });
-    choices.push({ actionKind: 'action', action: 'customize', label: '$(settings-gear) Customize tools…' }, { actionKind: 'action', action: 'save', label: '$(save) Save current as preset…' });
-    if (saved().length) choices.push({ actionKind: 'action', action: 'delete', label: '$(trash) Delete preset…' });
+    choices.push({ actionKind: 'action', action: 'customize', label: '$(settings-gear) Customize presets…' });
     const choice = await vscode.window.showQuickPick(choices, { placeHolder: 'Choose Copilot tool preset' });
     if (!choice || choice.actionKind === 'separator') return;
     if (choice.actionKind === 'preset') await applyPreset(choice.preset.name);
-    else if (choice.action === 'customize') await customize();
-    else if (choice.action === 'save') await save();
-    else await remove();
-  };
-  const customize = async () => {
-    const { excluded } = snapshot();
-    const disabled = new Set(excluded);
-    const order = preferences().get<'group' | 'tokens' | 'name'>('sortBy', 'group');
-    const all = toolsWithUnknown(excluded);
-    const items: (vscode.QuickPickItem & { tool?: Tool })[] = [];
-    if (order === 'group') {
-      for (const group of groups) {
-        const tools = sortTools(all.filter(tool => tool.group === group), 'group');
-        if (tools.length) items.push({ label: groupLabels[group], kind: vscode.QuickPickItemKind.Separator }, ...tools.map(tool => toolItem(tool)));
-      }
-    } else items.push(...sortTools(all, order).map(tool => toolItem(tool)));
-    function toolItem(tool: Tool): vscode.QuickPickItem & { tool: Tool } {
-      return { label: tool.label, description: tool.approxTokens ? `~${Math.round(tool.approxTokens / 1000)}k tokens` : '', detail: tool.description, tool };
-    }
-    const pick = vscode.window.createQuickPick<typeof items[number]>();
-    pick.items = items;
-    pick.canSelectMany = true;
-    pick.title = 'Checked = enabled. Applies to new Copilot sessions.';
-    pick.selectedItems = items.filter(item => item.tool && !disabled.has(item.tool.name));
-    pick.onDidAccept(() => {
-      const enabled = new Set(pick.selectedItems.filter(item => item.tool).map(item => item.tool!.name));
-      pick.hide();
-      void (async () => {
-        if (!enabled.has('task') && !disabled.has('task') && ['read_agent', 'write_agent', 'list_agents'].some(name => enabled.has(name))) {
-          const answer = await vscode.window.showInformationMessage('Also disable read_agent, write_agent and list_agents?', 'Disable companions', 'Keep enabled');
-          if (answer === 'Disable companions') for (const name of ['read_agent', 'write_agent', 'list_agents']) enabled.delete(name);
-        }
-        await apply(manualExcluded(excluded, [...enabled]));
-      })();
-    });
-    pick.onDidHide(() => pick.dispose());
-    pick.show();
+    else await customize();
   };
   const addCustomTool = async () => {
     const name = await vscode.window.showInputBox({ prompt: 'Enter the Copilot runtime tool name to disable', validateInput: input => !input.trim() ? 'Enter a tool name' : /\s/.test(input.trim()) ? 'Tool names cannot contain whitespace' : undefined });
